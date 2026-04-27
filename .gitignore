@@ -36,6 +36,12 @@ yarn-error.log*
 # vercel
 .vercel
 
+# runtime-generated assets (UUID-named outputs from Codex CLI)
+/public/generated/*
+!/public/generated/.gitkeep
+/public/uploads/*
+!/public/uploads/.gitkeep
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
