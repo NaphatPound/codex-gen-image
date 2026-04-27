@@ -8,6 +8,7 @@ import AssetPackGenerator from "./_components/asset-pack-generator";
 import GameConceptGenerator from "./_components/game-concept-generator";
 import RefinerGenerator from "./_components/refiner-generator";
 import AuditorGenerator from "./_components/auditor-generator";
+import SettingsModal from "./_components/settings-modal";
 
 type Tab =
   | "image"
@@ -30,17 +31,33 @@ const TABS: { id: Tab; label: string }[] = [
 
 export default function Home() {
   const [tab, setTab] = useState<Tab>("image");
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-6 py-12">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">
-          Codex Image Studio
-        </h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          เครื่องมือสร้างภาพและ storyboard ผ่าน Codex CLI
-        </p>
+      <header className="flex items-start justify-between gap-4">
+        <div className="space-y-2">
+          <h1 className="text-3xl font-semibold tracking-tight">
+            Codex Image Studio
+          </h1>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            เครื่องมือสร้างภาพและ storyboard ผ่าน Codex CLI
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          aria-label="Open settings"
+          className="flex-shrink-0 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+        >
+          ⚙ Settings
+        </button>
       </header>
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+      />
 
       <nav
         role="tablist"

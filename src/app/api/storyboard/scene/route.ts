@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
 import { generateImageWithCodex } from "@/lib/codex";
+import { getScenes, upsertScene } from "@/lib/storyboard-store";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -70,6 +71,19 @@ export async function POST(req: Request) {
       { status: 500 },
     );
   }
+
+  const existing = getScenes(storyboardId).find(
+    (s) => s.sceneIndex === sceneIndex,
+  );
+  upsertScene({
+    storyboardId,
+    sceneIndex,
+    title: existing?.title ?? null,
+    description: existing?.description ?? null,
+    imagePrompt: imagePrompt.trim(),
+    imagePath: outputPath,
+    imageUrl: `/generated/${storyboardId}/${filename}`,
+  });
 
   return NextResponse.json({
     storyboardId,

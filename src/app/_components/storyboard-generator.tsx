@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { loadSettings, subscribeSettings } from "@/lib/settings";
 
 type SceneRunStatus = "pending" | "loading" | "done" | "error";
+
+type SaveStatus = "idle" | "saving" | "saved" | "error" | "skipped";
 
 type Scene = {
   index: number;
@@ -47,6 +50,45 @@ export default function StoryboardGenerator() {
 
   const [isGeneratingImages, setIsGeneratingImages] = useState(false);
 
+  const [saveFolder, setSaveFolder] = useState("");
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const [savedFolder, setSavedFolder] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSaveFolder(loadSettings().storyboardSaveFolder);
+    return subscribeSettings((s) => setSaveFolder(s.storyboardSaveFolder));
+  }, []);
+
+  async function autoSave(id: string) {
+    const folder = loadSettings().storyboardSaveFolder.trim();
+    if (!folder) {
+      setSaveStatus("skipped");
+      return;
+    }
+    setSaveStatus("saving");
+    setSaveError(null);
+    setSavedFolder(null);
+    try {
+      const res = await fetch("/api/storyboard/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storyboardId: id, destinationFolder: folder }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSaveStatus("error");
+        setSaveError(data?.error ?? "Save failed");
+        return;
+      }
+      setSavedFolder(data.savedFolder);
+      setSaveStatus("saved");
+    } catch (err) {
+      setSaveStatus("error");
+      setSaveError(err instanceof Error ? err.message : "Unknown error");
+    }
+  }
+
   async function handlePlan(e: React.FormEvent) {
     e.preventDefault();
     if (!prompt.trim() || planStatus === "planning") return;
@@ -58,6 +100,9 @@ export default function StoryboardGenerator() {
     setStoryboardId(null);
     setTitle(null);
     setEnhancedPrompt(null);
+    setSaveStatus("idle");
+    setSavedFolder(null);
+    setSaveError(null);
 
     try {
       const res = await fetch("/api/storyboard/plan", {
@@ -102,6 +147,9 @@ export default function StoryboardGenerator() {
     if (!storyboardId || scenes.length === 0 || isGeneratingImages) return;
 
     setIsGeneratingImages(true);
+    setSaveStatus("idle");
+    setSavedFolder(null);
+    setSaveError(null);
     setScenes((prev) =>
       prev.map((s) => ({
         ...s,
@@ -117,6 +165,7 @@ export default function StoryboardGenerator() {
       imagePrompt: s.imagePrompt,
     }));
 
+    let successCount = 0;
     await Promise.allSettled(
       sceneSnapshots.map(async ({ index, imagePrompt }) => {
         try {
@@ -142,6 +191,7 @@ export default function StoryboardGenerator() {
             runStatus: "done",
             imageUrl: data.imageUrl,
           });
+          successCount += 1;
         } catch (err) {
           updateScene(index, {
             runStatus: "error",
@@ -153,6 +203,10 @@ export default function StoryboardGenerator() {
     );
 
     setIsGeneratingImages(false);
+
+    if (successCount > 0) {
+      void autoSave(storyboardId);
+    }
   }
 
   const planning = planStatus === "planning";
@@ -287,6 +341,13 @@ export default function StoryboardGenerator() {
                   : "สร้างรูปภาพ"}
             </button>
           </div>
+
+          <SaveStatusBanner
+            status={saveStatus}
+            saveFolder={saveFolder}
+            savedFolder={savedFolder}
+            error={saveError}
+          />
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {scenes.map((scene) => (
@@ -424,4 +485,57 @@ function SceneStatusBadge({ status }: { status: SceneRunStatus }) {
       {label}
     </span>
   );
+}
+
+function SaveStatusBanner({
+  status,
+  saveFolder,
+  savedFolder,
+  error,
+}: {
+  status: SaveStatus;
+  saveFolder: string;
+  savedFolder: string | null;
+  error: string | null;
+}) {
+  if (status === "idle") return null;
+
+  if (status === "skipped") {
+    return (
+      <div className="rounded-lg border border-zinc-300 bg-zinc-50 p-3 text-xs text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900/40 dark:text-zinc-400">
+        ยังไม่ได้ตั้งโฟลเดอร์เซฟ — เปิด Settings จากแถบบนสุดเพื่อตั้งค่า
+        แล้วรูป storyboard จะถูกเซฟลงเครื่องอัตโนมัติทุกครั้งที่สร้างเสร็จ
+      </div>
+    );
+  }
+
+  if (status === "saving") {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-zinc-300 bg-zinc-50 p-3 text-xs text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900/40 dark:text-zinc-400">
+        <div className="h-3 w-3 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-700 dark:border-zinc-700 dark:border-t-zinc-200" />
+        <span>
+          กำลังเซฟลง <code className="font-mono">{saveFolder}</code>...
+        </span>
+      </div>
+    );
+  }
+
+  if (status === "saved" && savedFolder) {
+    return (
+      <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+        เซฟแล้วที่{" "}
+        <code className="break-all font-mono text-[11px]">{savedFolder}</code>
+      </div>
+    );
+  }
+
+  if (status === "error") {
+    return (
+      <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+        เซฟไม่สำเร็จ: {error}
+      </div>
+    );
+  }
+
+  return null;
 }

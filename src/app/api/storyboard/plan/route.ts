@@ -3,6 +3,7 @@ import path from "node:path";
 import { mkdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { generateStoryboardPlanWithCodex } from "@/lib/codex-storyboard";
+import { createStoryboard, upsertScene } from "@/lib/storyboard-store";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -60,6 +61,24 @@ export async function POST(req: Request) {
       { error: result.error, log: result.log },
       { status: 500 },
     );
+  }
+
+  createStoryboard({
+    id: storyboardId,
+    title: result.plan.title,
+    prompt: prompt.trim(),
+    enhancedPrompt: result.plan.enhancedPrompt,
+  });
+  for (const s of result.plan.scenes) {
+    upsertScene({
+      storyboardId,
+      sceneIndex: s.index,
+      title: s.title,
+      description: s.description,
+      imagePrompt: s.imagePrompt,
+      imagePath: null,
+      imageUrl: null,
+    });
   }
 
   return NextResponse.json({
